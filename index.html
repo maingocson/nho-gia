@@ -263,6 +263,9 @@ header { align-items: center }
       <button class="btn" id="btnExport" type="button">Sao lưu ra file</button>
       <button class="btn" id="btnImport" type="button">Khôi phục từ file</button>
     </div>
+    <div class="row">
+      <button class="btn" id="btnAlbum" type="button">Lưu ảnh vào album</button>
+    </div>
   </section>
 </div>
 
@@ -1219,6 +1222,40 @@ $('btnExport').addEventListener('click', async () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
   document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
   toast('Đã tạo file sao lưu ' + name);
+});
+/* ---------- save one photo per product to the photo album (for Sonai /gananh) ---------- */
+const ALBUM_LO = 40;
+let albumFrom = 0;
+$('btnAlbum').addEventListener('click', async () => {
+  const list = products.filter(p => p.photos && p.photos[0] && p.photos[0].img);
+  if (!list.length) return toast('Chưa có ảnh sản phẩm nào.');
+  if (albumFrom >= list.length) albumFrom = 0;
+  const part = list.slice(albumFrom, albumFrom + ALBUM_LO);
+  const files = [];
+  for (let i = 0; i < part.length; i++) {
+    const p = part[i];
+    const blob = await (await fetch(p.photos[0].img)).blob();
+    const ten = (String(p.name || '').trim() || 'san-pham').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 40);
+    files.push(new File([blob], `${String(albumFrom + i + 1).padStart(3, '0')} ${ten}.jpg`, { type: blob.type || 'image/jpeg' }));
+  }
+  const next = albumFrom + part.length;
+  const xong = () => {
+    albumFrom = next;
+    if (next < list.length) { $('btnAlbum').textContent = `Lưu tiếp ảnh ${next + 1}–${Math.min(next + ALBUM_LO, list.length)} (của ${list.length})`; toast(`Đã xong ${next}/${list.length} ảnh. Bấm nút lần nữa để lưu tiếp.`); }
+    else { $('btnAlbum').textContent = 'Lưu ảnh vào album'; albumFrom = 0; toast(`Xong ${list.length} ảnh. Vào Zalo, gõ /gananh cho Sonai rồi gửi các ảnh này.`); }
+  };
+  try {
+    if (navigator.canShare && navigator.canShare({ files })) {
+      toast('Chọn "Lưu ' + files.length + ' hình ảnh" để lưu vào album');
+      await navigator.share({ files });
+      return xong();
+    }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  for (const f of files) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name;
+    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+  }
+  xong();
 });
 $('btnImport').addEventListener('click', () => pick($('fileImport')));
 $('fileImport').addEventListener('change', async e => {
